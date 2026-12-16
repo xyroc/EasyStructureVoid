@@ -1,7 +1,7 @@
 {
   "structure_block.button.esv": "ESV",
   "structure_block.button.esv.tooltip": "Open the ESV menu for quick structure void placement",
-  "gui.esv.description": "Lorem ipsum dolor set amet bla bla bla bla bla etc... this and that and some more words",
+  "gui.esv.description": "",
   "gui.esv.button.place": "Place Structure Void",
   "gui.esv.mode.place": "Mode: Place",
   "gui.esv.mode.remove": "Mode: Remove"
