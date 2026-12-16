@@ -1,6 +1,7 @@
 package com.github.xyroc.esv.payload;
 
 import com.github.xyroc.esv.Constants;
+import com.github.xyroc.esv.ESVMode;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
@@ -10,6 +11,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.StructureBlockEntity;
@@ -22,6 +24,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 public record ESVTriggerPlacementC2SPayload(BlockPos structureBlockPosition,
+                                            ESVMode esvMode,
                                             Set<Direction> directions) implements CustomPacketPayload {
     public static final ResourceLocation PAYLOAD_ID = ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "trigger_placement");
     public static final CustomPacketPayload.Type<ESVTriggerPlacementC2SPayload> PAYLOAD_TYPE = new CustomPacketPayload.Type<>(PAYLOAD_ID);
@@ -49,6 +52,8 @@ public record ESVTriggerPlacementC2SPayload(BlockPos structureBlockPosition,
     public static final StreamCodec<RegistryFriendlyByteBuf, ESVTriggerPlacementC2SPayload> CODEC = StreamCodec.composite(
             BlockPos.STREAM_CODEC,
             ESVTriggerPlacementC2SPayload::structureBlockPosition,
+            ESVMode.STREAM_CODEC,
+            ESVTriggerPlacementC2SPayload::esvMode,
             DIRECTION_SET_STREAM_CODEC,
             ESVTriggerPlacementC2SPayload::directions,
             ESVTriggerPlacementC2SPayload::new
@@ -65,6 +70,9 @@ public record ESVTriggerPlacementC2SPayload(BlockPos structureBlockPosition,
             return;
         }
         BlockEntity blockEntity = level.getBlockEntity(structureBlockPosition);
+
+        BlockState toPlace = esvMode == ESVMode.PLACE_STRUCTURE_VOID ? Blocks.STRUCTURE_VOID.defaultBlockState() : Blocks.AIR.defaultBlockState();
+
         if (blockEntity instanceof StructureBlockEntity structureBlockEntity) {
             if (structureBlockEntity.getMode() != StructureMode.SAVE) {
                 Constants.LOG.warn("Ignoring ESV placement by player {} at {} - the structure block is not in SAVE mode.", player, structureBlockPosition);
@@ -73,7 +81,7 @@ public record ESVTriggerPlacementC2SPayload(BlockPos structureBlockPosition,
             BoundingBox structureBoundingBox = getStructureBoundingBox(structureBlockEntity);
 
             for (Direction direction : directions) {
-                fillStructureVoid(direction, structureBoundingBox, level);
+                fillFromDirection(toPlace, direction, structureBoundingBox, level);
             }
         }
     }
@@ -91,7 +99,7 @@ public record ESVTriggerPlacementC2SPayload(BlockPos structureBlockPosition,
         );
     }
 
-    private void fillStructureVoid(Direction direction, BoundingBox structureBoundingBox, Level level) {
+    private void fillFromDirection(BlockState toPlace, Direction direction, BoundingBox structureBoundingBox, Level level) {
         int startX = direction == Direction.WEST ? structureBoundingBox.maxX() : structureBoundingBox.minX();
         int endX = direction == Direction.EAST ? structureBoundingBox.minX() : structureBoundingBox.maxX();
         int startY = direction == Direction.DOWN ? structureBoundingBox.maxY() : structureBoundingBox.minY();
@@ -102,13 +110,13 @@ public record ESVTriggerPlacementC2SPayload(BlockPos structureBlockPosition,
         for (int x = startX; x <= endX; x++) {
             for (int y = startY; y <= endY; y++) {
                 for (int z = startZ; z <= endZ; z++) {
-                    placeStructureVoidUntilNonAir(structureBoundingBox, level, new BlockPos(x, y, z), direction);
+                    placeUntilNonAir(toPlace, structureBoundingBox, level, new BlockPos(x, y, z), direction);
                 }
             }
         }
     }
 
-    private void placeStructureVoidUntilNonAir(BoundingBox structureBoundingBox, Level level, BlockPos start, Direction direction) {
+    private void placeUntilNonAir(BlockState toPlace, BoundingBox structureBoundingBox, Level level, BlockPos start, Direction direction) {
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
         cursor.set(start);
         while (structureBoundingBox.isInside(cursor)) {
@@ -116,7 +124,7 @@ public record ESVTriggerPlacementC2SPayload(BlockPos structureBlockPosition,
             if (!state.isAir() && state.getBlock() != Blocks.STRUCTURE_VOID) {
                 break;
             }
-            level.setBlock(cursor, Blocks.STRUCTURE_VOID.defaultBlockState(), 3);
+            level.setBlock(cursor, toPlace, Block.UPDATE_ALL);
             cursor.move(direction);
         }
     }
